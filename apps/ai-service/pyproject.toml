@@ -1,0 +1,32 @@
+[project]
+name = "datalens-ai-service"
+version = "0.1.0"
+description = "DataLens AI - FastAPI service for dataset profiling, LangGraph orchestration, Text-to-SQL, and Pandas/NumPy analytics"
+requires-python = ">=3.11"
+dependencies = [
+    "fastapi>=0.115.6,<0.116.0",
+    "uvicorn[standard]>=0.34.0,<0.35.0",
+    "pydantic>=2.10.4,<3.0.0",
+    "pydantic-settings>=2.7.1,<3.0.0",
+    "python-multipart>=0.0.20",
+    "pandas>=2.2.3,<3.0.0",
+    "openpyxl>=3.1.5,<4.0.0",
+    "xlrd>=2.0.1,<3.0.0",
+    "duckdb>=1.1.3,<2.0.0",
+    "sqlglot>=26.0.0,<27.0.0",
+    "langgraph>=0.2.60,<0.3.0",
+    "scikit-learn>=1.6.0,<2.0.0",
+    "statsmodels>=0.14.0,<1.0.0",
+    "reportlab>=4.2.0,<5.0.0",
+    "matplotlib>=3.9.0,<4.0.0",
+    "httpx>=0.28.1,<1.0.0",
+]
+
+[project.optional-dependencies]
+dev = [
+    "pytest>=8.3.4",
+]
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]
+pythonpath = ["."]

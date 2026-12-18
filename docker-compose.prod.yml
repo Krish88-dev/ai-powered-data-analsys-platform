@@ -1,0 +1,92 @@
+services:
+  postgres:
+    image: postgres:16-alpine
+    container_name: datalens-postgres
+    restart: unless-stopped
+    environment:
+      POSTGRES_DB: ${POSTGRES_DB:-datalens_ai}
+      POSTGRES_USER: ${POSTGRES_USER:-datalens}
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?POSTGRES_PASSWORD is required}
+    volumes:
+      - postgres_prod_data:/var/lib/postgresql/data
+      - ./database/migrations:/docker-entrypoint-initdb.d:ro
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U ${POSTGRES_USER:-datalens} -d ${POSTGRES_DB:-datalens_ai}"]
+      interval: 10s
+      timeout: 5s
+      retries: 5
+    networks:
+      - datalens-internal
+
+  ai-service:
+    build:
+      context: .
+      dockerfile: apps/ai-service/Dockerfile
+    container_name: datalens-ai-service
+    restart: unless-stopped
+    environment:
+      AI_ENVIRONMENT: production
+      AI_CORS_ORIGINS: ${CORS_ORIGIN:-https://datalens.example.com}
+      LLM_PROVIDER: ${LLM_PROVIDER:-gemini}
+      LLM_MODEL: ${LLM_MODEL:-gemini-3.5-flash-lite}
+      LLM_PROVIDER_API_KEY: ${LLM_PROVIDER_API_KEY:-}
+      AI_SQL_ROW_LIMIT: ${AI_SQL_ROW_LIMIT:-500}
+      AI_QUERY_TIMEOUT_SECONDS: ${AI_QUERY_TIMEOUT_SECONDS:-10}
+    networks:
+      - datalens-internal
+
+  api:
+    build:
+      context: .
+      dockerfile: apps/api/Dockerfile
+    container_name: datalens-api
+    restart: unless-stopped
+    depends_on:
+      postgres:
+        condition: service_healthy
+      ai-service:
+        condition: service_started
+    environment:
+      NODE_ENV: production
+      API_PORT: 4000
+      API_PREFIX: /api/v1
+      CORS_ORIGIN: ${CORS_ORIGIN:-https://datalens.example.com}
+      AI_SERVICE_URL: http://ai-service:8000
+      MONGODB_URI: ${MONGODB_URI:-}
+      DATABASE_URL: postgresql://${POSTGRES_USER:-datalens}:${POSTGRES_PASSWORD}@postgres:5432/${POSTGRES_DB:-datalens_ai}
+      AUTH_REQUIRED: ${AUTH_REQUIRED:-true}
+      JWT_ACCESS_SECRET: ${JWT_ACCESS_SECRET:?JWT_ACCESS_SECRET is required}
+      JWT_REFRESH_SECRET: ${JWT_REFRESH_SECRET:?JWT_REFRESH_SECRET is required}
+      JWT_ACCESS_EXPIRES_IN: ${JWT_ACCESS_EXPIRES_IN:-15m}
+      JWT_REFRESH_EXPIRES_DAYS: ${JWT_REFRESH_EXPIRES_DAYS:-7}
+      MAX_UPLOAD_SIZE_MB: ${MAX_UPLOAD_SIZE_MB:-25}
+      UPLOAD_DIR: /app/apps/api/uploads
+    volumes:
+      - api_uploads:/app/apps/api/uploads
+    networks:
+      - datalens-internal
+
+  web:
+    build:
+      context: .
+      dockerfile: apps/web/Dockerfile
+      args:
+        VITE_API_BASE_URL: /api/v1
+        VITE_AI_SERVICE_URL: /api/v1
+    container_name: datalens-web
+    restart: unless-stopped
+    depends_on:
+      - api
+    ports:
+      - "80:80"
+    networks:
+      - datalens-internal
+
+volumes:
+  postgres_prod_data:
+  api_uploads:
+
+networks:
+  datalens-internal:
+    driver: bridge
+
