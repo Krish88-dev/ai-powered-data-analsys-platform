@@ -9,14 +9,17 @@ databases:
     user: datalens
 
 services:
-  # Private AI Service — NOT exposed to the public internet (requires paid plan, e.g. starter).
-  # If you need Render's free tier, change `type: pserv` to `type: web` and lock AI_CORS_ORIGINS.
-  - type: pserv
+  # Free-tier AI Service (Web Service).
+  # Note: Render Private Services (`pserv`) require a paid plan. On free tier,
+  # set AI_SERVICE_URL on datalens-api to https://<your-ai-service>.onrender.com
+  # and restrict AI_CORS_ORIGINS to your API URL only.
+  - type: web
     name: datalens-ai-service
     runtime: docker
-    plan: starter
+    plan: free
     dockerfilePath: ./apps/ai-service/Dockerfile
     dockerContext: .
+    healthCheckPath: /health
     envVars:
       - key: PORT
         value: 8000
@@ -55,7 +58,7 @@ services:
       - key: CORS_ORIGIN
         sync: false # Set to your static site URL, e.g. https://datalens-web.onrender.com
       - key: AI_SERVICE_URL
-        value: http://datalens-ai-service:8000
+        sync: false # Set to https://<your-ai-service>.onrender.com
       - key: DATABASE_URL
         fromDatabase:
           name: datalens-postgres
