@@ -1,7 +1,8 @@
 # Secrets and environment files
 .env
 .env.*
-!.env.example
+**/.env
+**/.env.*
 *.pem
 *.key
 
@@ -32,8 +33,11 @@ venv
 apps/api/uploads
 *.log
 
-# Docs and deployment guides
+# Tests, docs, markdown, and deployment guides (not needed at runtime)
+**/tests
+**/*.test.*
+**/*.spec.*
+**/*.md
 docs
 deploy
-README.md
 
