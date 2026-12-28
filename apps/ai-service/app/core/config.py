@@ -3,13 +3,20 @@ from pathlib import Path
 from typing import Literal
 from pydantic_settings import BaseSettings, SettingsConfigDict
 
-_ROOT_ENV = Path(__file__).resolve().parents[4] / ".env"
-_LOCAL_ENV = Path(__file__).resolve().parents[2] / ".env"
+_PARENTS = Path(__file__).resolve().parents
+_ENV_FILES = [
+    str(candidate)
+    for candidate in (
+        _PARENTS[4] / ".env" if len(_PARENTS) > 4 else None,
+        _PARENTS[2] / ".env" if len(_PARENTS) > 2 else None,
+    )
+    if candidate is not None and candidate.is_file()
+]
 
 
 class Settings(BaseSettings):
     model_config = SettingsConfigDict(
-        env_file=[str(_ROOT_ENV), str(_LOCAL_ENV)],
+        env_file=_ENV_FILES or None,
         env_file_encoding="utf-8",
         extra="ignore",
     )
