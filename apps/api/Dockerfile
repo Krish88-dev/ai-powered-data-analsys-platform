@@ -19,6 +19,7 @@ RUN addgroup -S datalens && adduser -S datalens -G datalens
 COPY --from=builder /app/node_modules ./node_modules
 COPY --from=builder /app/apps/api/package.json ./apps/api/
 COPY --from=builder /app/apps/api/dist ./apps/api/dist
+COPY database/migrations ./database/migrations
 
 RUN mkdir -p /app/apps/api/uploads/reports && chown -R datalens:datalens /app
 USER datalens
