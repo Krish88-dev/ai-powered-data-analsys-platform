@@ -34,13 +34,14 @@ export async function getMongoDb(): Promise<Db> {
 
   if (!client || !dbInstance) {
     try {
-      client = new MongoClient(uri, { serverSelectionTimeoutMS: 3000 });
+      client = new MongoClient(uri, { serverSelectionTimeoutMS: 10_000 });
       await client.connect();
       // Extract db name from URI or fallback to datalens_ai
       const parsedDbName = new URL(uri).pathname.replace(/^\//, '');
       dbInstance = client.db(parsedDbName || 'datalens_ai');
       await ensureIndexes(dbInstance);
     } catch (err) {
+      console.error('[MongoDB Connection Error]', (err as Error).message);
       client = null;
       dbInstance = null;
       throw new ServiceUnavailableError(

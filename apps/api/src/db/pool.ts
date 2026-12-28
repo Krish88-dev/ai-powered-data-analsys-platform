@@ -33,6 +33,12 @@ export function getPool(): Pool | null {
   }
 
   if (!pool) {
+    const useSsl =
+      Boolean(env.database.connectionString) &&
+      (env.database.connectionString!.includes('sslmode=require') ||
+        env.database.connectionString!.includes('render.com') ||
+        (env.nodeEnv === 'production' && !env.database.connectionString!.includes('localhost')));
+
     pool = new Pool({
       connectionString: env.database.connectionString,
       host: env.database.connectionString ? undefined : env.database.host,
@@ -40,9 +46,10 @@ export function getPool(): Pool | null {
       database: env.database.connectionString ? undefined : env.database.name,
       user: env.database.connectionString ? undefined : env.database.user,
       password: env.database.connectionString ? undefined : env.database.password,
+      ssl: useSsl ? { rejectUnauthorized: false } : undefined,
       max: 10,
       idleTimeoutMillis: 30_000,
-      connectionTimeoutMillis: 3_000,
+      connectionTimeoutMillis: 10_000,
     });
 
     pool.on('error', (err) => {
