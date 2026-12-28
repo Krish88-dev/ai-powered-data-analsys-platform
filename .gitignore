@@ -23,9 +23,16 @@ apps/web/vite.config.d.ts
 # Environment variables & secrets
 .env
 .env.*
-!.env.example
+**/.env
+**/.env.*
 *.pem
 *.key
+
+# Excluded from GitHub (kept locally)
+**/tests/
+docs/
+deploy/
+*.md
 
 # Uploads & logs
 apps/api/uploads/
