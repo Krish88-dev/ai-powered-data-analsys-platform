@@ -24,7 +24,7 @@ interface FastApiEnvelope<T> {
   };
 }
 
-async function buildDatasetFormData(
+export async function buildDatasetFormData(
   filePath: string,
   originalFilename: string,
   mimeType: string | null | undefined,
@@ -45,7 +45,8 @@ export async function callFastApiAi<T>(
   filePath: string,
   originalFilename: string,
   mimeType: string | null | undefined,
-  fields: Record<string, string>
+  fields: Record<string, string>,
+  timeoutMs = 45_000
 ): Promise<T> {
   const formData = await buildDatasetFormData(filePath, originalFilename, mimeType, fields);
 
@@ -54,13 +55,13 @@ export async function callFastApiAi<T>(
     response = await fetch(`${env.aiServiceUrl}${endpoint}`, {
       method: 'POST',
       body: formData,
-      signal: AbortSignal.timeout(45_000),
+      signal: AbortSignal.timeout(timeoutMs),
     });
   } catch (err) {
     const isTimeout = (err as Error).name === 'TimeoutError';
     throw new ServiceUnavailableError(
       isTimeout
-        ? 'AI service timed out while analyzing the dataset.'
+        ? 'Python AI service timed out while processing the dataset.'
         : 'FastAPI AI service is unreachable.'
     );
   }

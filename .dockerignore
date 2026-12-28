@@ -1,0 +1,39 @@
+# Secrets and environment files
+.env
+.env.*
+!.env.example
+*.pem
+*.key
+
+# Git and IDE metadata
+.git
+.gitignore
+.vscode
+.idea
+.DS_Store
+Thumbs.db
+
+# Dependencies and build artifacts
+node_modules
+apps/*/node_modules
+apps/*/dist
+*.tsbuildinfo
+
+# Python caches and virtual environments
+__pycache__
+**/__pycache__
+*.py[cod]
+.venv
+venv
+.pytest_cache
+.ruff_cache
+
+# Runtime data and logs
+apps/api/uploads
+*.log
+
+# Docs and deployment guides
+docs
+deploy
+README.md
+

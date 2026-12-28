@@ -13,6 +13,7 @@ dotenv.config({ path: path.resolve(__dirname, '../../../../.env') });
 
 const envSchema = z.object({
   NODE_ENV: z.enum(['development', 'test', 'production']).default('development'),
+  PORT: z.coerce.number().int().min(1).max(65535).optional(),
   API_PORT: z.coerce.number().int().min(1).max(65535).default(4000),
   API_PREFIX: z.string().default('/api/v1'),
   CORS_ORIGIN: z.string().default('http://localhost:5173'),
@@ -63,7 +64,7 @@ const ephemeralRefreshSecret = crypto.randomBytes(32).toString('hex');
 
 export const env = {
   nodeEnv: data.NODE_ENV,
-  port: data.API_PORT,
+  port: data.PORT ?? data.API_PORT,
   apiPrefix: data.API_PREFIX,
   corsOrigins: data.CORS_ORIGIN.split(',').map((origin) => origin.trim()).filter(Boolean),
   maxUploadSizeBytes: data.MAX_UPLOAD_SIZE_MB * 1024 * 1024,

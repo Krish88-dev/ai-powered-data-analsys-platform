@@ -61,19 +61,27 @@ export async function validateUploadedFileContent(
   return { sha256 };
 }
 
-export function resolveSafeUploadPath(storageFilename: string): string {
+export function resolveSafeSubdirPath(
+  subdir: string | null,
+  storageFilename: string,
+  invalidLabel = 'storage file'
+): string {
   const baseName = path.basename(storageFilename);
   if (!baseName || baseName !== storageFilename || baseName.includes('..')) {
-    throw new ForbiddenError('Invalid storage file reference.');
+    throw new ForbiddenError(`Invalid ${invalidLabel} reference.`);
   }
 
-  const uploadRoot = path.resolve(env.uploadDir);
-  const resolved = path.resolve(uploadRoot, baseName);
-  if (!resolved.startsWith(uploadRoot + path.sep)) {
-    throw new ForbiddenError('Unauthorized file path traversal attempt.');
+  const rootDir = subdir ? path.resolve(env.uploadDir, subdir) : path.resolve(env.uploadDir);
+  const resolved = path.resolve(rootDir, baseName);
+  if (!resolved.startsWith(rootDir + path.sep)) {
+    throw new ForbiddenError(`Unauthorized ${invalidLabel} path traversal attempt.`);
   }
 
   return resolved;
+}
+
+export function resolveSafeUploadPath(storageFilename: string): string {
+  return resolveSafeSubdirPath(null, storageFilename, 'storage file');
 }
 
 export async function safeRemoveFile(filePath: string): Promise<void> {

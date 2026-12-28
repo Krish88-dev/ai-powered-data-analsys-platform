@@ -438,7 +438,12 @@ export async function getOverviewMetrics(ownerId = 'default-workspace') {
   if (isMongoActive()) {
     const db = await getMongoDb();
     const datasetsCol = db.collection<InternalDatasetRow>('datasets');
-    const docs = await datasetsCol.find({ owner_id: ownerId }).toArray();
+    const docs = await datasetsCol
+      .find(
+        { owner_id: ownerId },
+        { projection: { _id: 0, row_count: 1, file_size_bytes: 1, file_format: 1 } }
+      )
+      .toArray();
     const totalReports = await db.collection('reports').countDocuments({ owner_id: ownerId });
 
     const countsByFormat = new Map<string, number>();

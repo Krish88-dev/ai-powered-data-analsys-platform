@@ -1,5 +1,6 @@
 from __future__ import annotations
 
+import asyncio
 import json
 from abc import ABC, abstractmethod
 from typing import Any
@@ -67,6 +68,15 @@ def _extract_provider_error_detail(res: httpx.Response) -> str:
     return "Verify LLM_PROVIDER_API_KEY and LLM_MODEL in .env."
 
 
+_GEMINI_FALLBACK_MODELS = (
+    "gemini-3.5-flash-lite",
+    "gemini-3-flash-preview",
+    "gemini-3.1-flash-lite-preview",
+    "gemini-flash-lite-latest",
+)
+_RETRYABLE_GEMINI_STATUSES = {404, 429, 503}
+
+
 class GeminiProvider(BaseLLMProvider):
     def __init__(self, api_key: str, model: str) -> None:
         self._api_key = api_key
@@ -78,7 +88,6 @@ class GeminiProvider(BaseLLMProvider):
         user_prompt: str,
         temperature: float = 0.1,
     ) -> dict[str, Any]:
-        url = f"https://generativelanguage.googleapis.com/v1beta/models/{self._model}:generateContent"
         payload = {
             "systemInstruction": {"parts": [{"text": system_prompt}]},
             "contents": [{"role": "user", "parts": [{"text": user_prompt}]}],
@@ -87,33 +96,43 @@ class GeminiProvider(BaseLLMProvider):
                 "responseMimeType": "application/json",
             },
         }
+        headers = {
+            "Content-Type": "application/json",
+            "x-goog-api-key": self._api_key,
+        }
 
+        models_to_try: list[str] = [self._model]
+        for candidate in _GEMINI_FALLBACK_MODELS:
+            if candidate not in models_to_try:
+                models_to_try.append(candidate)
+
+        res: httpx.Response | None = None
         async with httpx.AsyncClient(timeout=30.0) as client:
-            try:
-                res = await client.post(
-                    url,
-                    headers={
-                        "Content-Type": "application/json",
-                        "x-goog-api-key": self._api_key,
-                    },
-                    json=payload,
-                )
-                if res.status_code == 404 and self._model == "gemini-2.5-flash":
-                    fallback_url = "https://generativelanguage.googleapis.com/v1beta/models/gemini-3.5-flash-lite:generateContent"
-                    res = await client.post(
-                        fallback_url,
-                        headers={
-                            "Content-Type": "application/json",
-                            "x-goog-api-key": self._api_key,
-                        },
-                        json=payload,
-                    )
-            except httpx.HTTPError as exc:
-                raise AppException(
-                    "Unable to reach Gemini API provider.",
-                    status_code=503,
-                    code="LLM_PROVIDER_UNREACHABLE",
-                ) from exc
+            for idx, model_name in enumerate(models_to_try):
+                url = f"https://generativelanguage.googleapis.com/v1beta/models/{model_name}:generateContent"
+                try:
+                    res = await client.post(url, headers=headers, json=payload)
+                except httpx.HTTPError as exc:
+                    if idx == len(models_to_try) - 1:
+                        raise AppException(
+                            "Unable to reach Gemini API provider.",
+                            status_code=503,
+                            code="LLM_PROVIDER_UNREACHABLE",
+                        ) from exc
+                    await asyncio.sleep(0.4)
+                    continue
+
+                if res.status_code not in _RETRYABLE_GEMINI_STATUSES:
+                    break
+                if idx < len(models_to_try) - 1:
+                    await asyncio.sleep(0.4)
+
+        if res is None:
+            raise AppException(
+                "Unable to reach Gemini API provider.",
+                status_code=503,
+                code="LLM_PROVIDER_UNREACHABLE",
+            )
 
         if res.status_code >= 400:
             detail = _extract_provider_error_detail(res)

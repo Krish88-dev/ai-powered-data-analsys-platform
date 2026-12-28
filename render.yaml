@@ -1,0 +1,97 @@
+# Render Blueprint for DataLens AI
+# All secrets use `sync: false` so you enter them securely in the Render Dashboard
+# (never commit real API keys, passwords, or .env files to git).
+
+databases:
+  - name: datalens-postgres
+    plan: free
+    databaseName: datalens_ai
+    user: datalens
+
+services:
+  # Private AI Service — NOT exposed to the public internet (requires paid plan, e.g. starter).
+  # If you need Render's free tier, change `type: pserv` to `type: web` and lock AI_CORS_ORIGINS.
+  - type: pserv
+    name: datalens-ai-service
+    runtime: docker
+    plan: starter
+    dockerfilePath: ./apps/ai-service/Dockerfile
+    dockerContext: .
+    envVars:
+      - key: PORT
+        value: 8000
+      - key: AI_ENVIRONMENT
+        value: production
+      - key: AI_CORS_ORIGINS
+        sync: false # Set to your API URL, e.g. https://datalens-api.onrender.com
+      - key: LLM_PROVIDER
+        value: gemini
+      - key: LLM_MODEL
+        value: gemini-3.5-flash-lite
+      - key: LLM_PROVIDER_API_KEY
+        sync: false # Enter your Gemini/OpenAI key in Render Dashboard only
+      - key: AI_SQL_ROW_LIMIT
+        value: 500
+      - key: AI_QUERY_TIMEOUT_SECONDS
+        value: 10
+
+  # Public Express API (proxies AI requests to datalens-ai-service internally)
+  - type: web
+    name: datalens-api
+    runtime: docker
+    plan: free
+    dockerfilePath: ./apps/api/Dockerfile
+    dockerContext: .
+    healthCheckPath: /health
+    envVars:
+      - key: NODE_ENV
+        value: production
+      - key: PORT
+        value: 4000
+      - key: API_PORT
+        value: 4000
+      - key: API_PREFIX
+        value: /api/v1
+      - key: CORS_ORIGIN
+        sync: false # Set to your static site URL, e.g. https://datalens-web.onrender.com
+      - key: AI_SERVICE_URL
+        value: http://datalens-ai-service:8000
+      - key: DATABASE_URL
+        fromDatabase:
+          name: datalens-postgres
+          property: connectionString
+      - key: MONGODB_URI
+        sync: false # Optional: only set if using MongoDB Atlas instead of Postgres
+      - key: AUTH_REQUIRED
+        value: true
+      - key: JWT_ACCESS_SECRET
+        generateValue: true
+      - key: JWT_REFRESH_SECRET
+        generateValue: true
+      - key: JWT_ACCESS_EXPIRES_IN
+        value: 15m
+      - key: JWT_REFRESH_EXPIRES_DAYS
+        value: 7
+      - key: MAX_UPLOAD_SIZE_MB
+        value: 25
+      - key: UPLOAD_DIR
+        value: /app/apps/api/uploads
+
+  # Public React Frontend (Static Site — contains NO secrets)
+  - type: web
+    name: datalens-web
+    runtime: static
+    buildCommand: npm install && npm --workspace=apps/web run build
+    staticPublishPath: ./apps/web/dist
+    envVars:
+      - key: VITE_APP_NAME
+        value: DataLens AI
+      - key: VITE_API_BASE_URL
+        sync: false # Set to https://<your-api-service>.onrender.com/api/v1
+      - key: VITE_AI_SERVICE_URL
+        sync: false # Set to https://<your-api-service>.onrender.com/api/v1 (routes via Express proxy)
+    routes:
+      - type: rewrite
+        source: /*
+        destination: /index.html
+

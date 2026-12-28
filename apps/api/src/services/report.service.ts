@@ -10,7 +10,8 @@ import {
   NotFoundError,
   ServiceUnavailableError,
 } from '../utils/AppError.js';
-import { safeRemoveFile } from '../utils/fileSecurity.js';
+import { safeRemoveFile, resolveSafeSubdirPath } from '../utils/fileSecurity.js';
+import { buildDatasetFormData } from './aiProxy.service.js';
 import { getAuthorizedDatasetFile } from './dataset.service.js';
 
 export interface ReportRecord {
@@ -36,16 +37,7 @@ function getReportsDir(): string {
 }
 
 function resolveSafeReportPath(filename: string): string {
-  const baseName = path.basename(filename);
-  if (!baseName || baseName !== filename || baseName.includes('..')) {
-    throw new ForbiddenError('Invalid PDF report reference.');
-  }
-  const dir = getReportsDir();
-  const resolved = path.resolve(dir, baseName);
-  if (!resolved.startsWith(dir + path.sep)) {
-    throw new ForbiddenError('Unauthorized report path traversal attempt.');
-  }
-  return resolved;
+  return resolveSafeSubdirPath('reports', filename, 'PDF report');
 }
 
 export async function listReports(ownerId = 'default-workspace', limit = 20, offset = 0) {
@@ -140,18 +132,17 @@ export async function generatePdfReport(input: {
   aiInsights?: Record<string, unknown>;
 }): Promise<ReportRecord> {
   const dataset = await getAuthorizedDatasetFile(input.datasetId, input.ownerId);
-  const fileBuffer = await fs.readFile(dataset.filePath);
+  const fields: Record<string, string> = { dataset_name: dataset.name };
+  if (input.title) fields.report_title = input.title;
+  if (input.targetColumn) fields.target_column = input.targetColumn;
+  if (input.aiInsights) fields.ai_insights = JSON.stringify(input.aiInsights);
 
-  const formData = new FormData();
-  formData.append(
-    'file',
-    new Blob([fileBuffer], { type: dataset.mimeType || 'application/octet-stream' }),
-    dataset.originalFilename
+  const formData = await buildDatasetFormData(
+    dataset.filePath,
+    dataset.originalFilename,
+    dataset.mimeType,
+    fields
   );
-  formData.append('dataset_name', dataset.name);
-  if (input.title) formData.append('report_title', input.title);
-  if (input.targetColumn) formData.append('target_column', input.targetColumn);
-  if (input.aiInsights) formData.append('ai_insights', JSON.stringify(input.aiInsights));
 
   let upstream: globalThis.Response;
   try {

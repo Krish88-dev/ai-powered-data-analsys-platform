@@ -14,8 +14,7 @@
     "build:web": "npm --workspace=apps/web run build",
     "build:api": "npm --workspace=apps/api run build",
     "typecheck": "npm --workspace=apps/api run typecheck && npm --workspace=apps/web run typecheck",
-    "test:api": "npm --workspace=apps/api run test",
-    "test:web": "npm --workspace=apps/web run test"
+    "test:api": "npm --workspace=apps/api run test"
   },
   "engines": {
     "node": ">=20.0.0",

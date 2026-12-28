@@ -3,7 +3,7 @@ from __future__ import annotations
 import json
 from fastapi import APIRouter, File, Form, Response, UploadFile
 
-from app.core.exceptions import AppException
+from app.api.v1.deps import read_validated_upload
 from app.schemas.ml import (
     AnomalyAlgorithm,
     AnomalyDetectionData,
@@ -20,8 +20,6 @@ from app.services.predictive_engine import run_predictive_forecast
 
 router = APIRouter(tags=["Phase 3 ML, Multi-Agent & Reports"])
 
-MAX_BYTES = 50 * 1024 * 1024
-
 
 @router.post("/ml/anomalies", response_model=ApiResponse[AnomalyDetectionData])
 async def run_anomaly_detection(
@@ -31,11 +29,9 @@ async def run_anomaly_detection(
     z_threshold: float = Form(3.0),
     feature_columns: str | None = Form(None),
 ) -> ApiResponse[AnomalyDetectionData]:
-    raw_bytes = await file.read()
-    if len(raw_bytes) > MAX_BYTES:
-        raise AppException("Dataset exceeds maximum size.", status_code=413, code="FILE_TOO_LARGE")
+    raw_bytes, filename = await read_validated_upload(file)
 
-    df, _ = _load_dataframe(raw_bytes, file.filename or "dataset.csv")
+    df, _ = _load_dataframe(raw_bytes, filename)
     cols = json.loads(feature_columns) if feature_columns else None
     result = detect_anomalies(
         df=df,
@@ -57,11 +53,9 @@ async def run_predictive_modeling(
     horizon: int = Form(10),
     test_ratio: float = Form(0.2),
 ) -> ApiResponse[PredictiveAnalyticsData]:
-    raw_bytes = await file.read()
-    if len(raw_bytes) > MAX_BYTES:
-        raise AppException("Dataset exceeds maximum size.", status_code=413, code="FILE_TOO_LARGE")
+    raw_bytes, filename = await read_validated_upload(file)
 
-    df, _ = _load_dataframe(raw_bytes, file.filename or "dataset.csv")
+    df, _ = _load_dataframe(raw_bytes, filename)
     cols = json.loads(feature_columns) if feature_columns else None
     result = run_predictive_forecast(
         df=df,
@@ -86,13 +80,11 @@ async def run_multi_agent(
     require_approval: bool = Form(False),
     approved: bool = Form(False),
 ) -> ApiResponse[MultiAgentRunData]:
-    raw_bytes = await file.read()
-    if len(raw_bytes) > MAX_BYTES:
-        raise AppException("Dataset exceeds maximum size.", status_code=413, code="FILE_TOO_LARGE")
+    raw_bytes, filename = await read_validated_upload(file)
 
     result = await run_multi_agent_workflow(
         raw_bytes=raw_bytes,
-        filename=file.filename or "dataset.csv",
+        filename=filename,
         task=task,
         dataset_name=dataset_name,
         target_column=target_column or None,
@@ -112,14 +104,12 @@ async def generate_pdf_report(
     target_column: str | None = Form(None),
     ai_insights: str | None = Form(None),
 ) -> Response:
-    raw_bytes = await file.read()
-    if len(raw_bytes) > MAX_BYTES:
-        raise AppException("Dataset exceeds maximum size.", status_code=413, code="FILE_TOO_LARGE")
+    raw_bytes, filename = await read_validated_upload(file)
 
     parsed_insights = json.loads(ai_insights) if ai_insights else None
     pdf_bytes, metadata = generate_pdf_report_bytes(
         raw_bytes=raw_bytes,
-        filename=file.filename or "dataset.csv",
+        filename=filename,
         dataset_name=dataset_name,
         report_title=report_title or None,
         target_column=target_column or None,

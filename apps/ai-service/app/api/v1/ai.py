@@ -4,6 +4,7 @@ import json
 from fastapi import APIRouter, File, Form, UploadFile
 from fastapi.responses import StreamingResponse
 
+from app.api.v1.deps import read_validated_upload
 from app.core.exceptions import AppException
 from app.schemas.ai import (
     AiAnalyzeResponse,
@@ -22,8 +23,6 @@ from app.services.ai_workflow import (
 )
 
 router = APIRouter(prefix="/ai", tags=["AI Intelligence"])
-
-MAX_BYTES = 50 * 1024 * 1024
 
 
 def _parse_history(raw_history: str | None) -> list[ConversationTurn]:
@@ -62,12 +61,8 @@ async def ai_chat(
     history: str | None = Form(None),
     stream: bool = Form(False),
 ):
-    raw_bytes = await file.read()
-    if len(raw_bytes) > MAX_BYTES:
-        raise AppException("Dataset exceeds maximum processing size.", status_code=413, code="FILE_TOO_LARGE")
-
+    raw_bytes, filename = await read_validated_upload(file)
     parsed_history = _parse_history(history)
-    filename = file.filename or "dataset.csv"
 
     if stream:
         return StreamingResponse(
@@ -103,13 +98,11 @@ async def ai_analyze(
     question: str | None = Form(None),
     include_insights: bool = Form(False),
 ) -> ApiResponse[AiAnalyzeResponse]:
-    raw_bytes = await file.read()
-    if len(raw_bytes) > MAX_BYTES:
-        raise AppException("Dataset exceeds maximum processing size.", status_code=413, code="FILE_TOO_LARGE")
+    raw_bytes, filename = await read_validated_upload(file)
 
     result = await run_controlled_python_analyze(
         raw_bytes=raw_bytes,
-        filename=file.filename or "dataset.csv",
+        filename=filename,
         operations=_parse_operations(operations),
         question=question,
         include_llm_insights=include_insights,
@@ -124,13 +117,11 @@ async def ai_generate_sql(
     dataset_name: str = Form("Dataset"),
     history: str | None = Form(None),
 ) -> ApiResponse[AiGenerateSqlResponse]:
-    raw_bytes = await file.read()
-    if len(raw_bytes) > MAX_BYTES:
-        raise AppException("Dataset exceeds maximum processing size.", status_code=413, code="FILE_TOO_LARGE")
+    raw_bytes, filename = await read_validated_upload(file)
 
     result = await run_generate_sql_workflow(
         raw_bytes=raw_bytes,
-        filename=file.filename or "dataset.csv",
+        filename=filename,
         question=question,
         dataset_name=dataset_name,
         history=_parse_history(history),
@@ -143,13 +134,11 @@ async def ai_insights(
     file: UploadFile = File(...),
     question: str = Form("Identify key findings, trends, anomalies, and business recommendations."),
 ) -> ApiResponse[AiInsightsResponse]:
-    raw_bytes = await file.read()
-    if len(raw_bytes) > MAX_BYTES:
-        raise AppException("Dataset exceeds maximum processing size.", status_code=413, code="FILE_TOO_LARGE")
+    raw_bytes, filename = await read_validated_upload(file)
 
     result = await run_insights_generation(
         raw_bytes=raw_bytes,
-        filename=file.filename or "dataset.csv",
+        filename=filename,
         question=question,
     )
     return ApiResponse(data=result)
